@@ -22,12 +22,6 @@ class Settings(BaseSettings):
     bootstrap_admin_name: Optional[str] = None
     bootstrap_admin_email: Optional[str] = None
     bootstrap_admin_password: Optional[str] = None
-    bootstrap_admin_name: Optional[str] = None
-    bootstrap_admin_email: Optional[str] = None
-    bootstrap_admin_password: Optional[str] = None
-    bootstrap_admin_reset_password: bool = False
-
-    # Enable password reset from Render environment
     bootstrap_admin_reset_password: bool = False
 
     model_config = SettingsConfigDict(
