@@ -30,8 +30,6 @@ app.add_exception_handler(
     _rate_limit_exceeded_handler
 )
 
-
-# Frontend CORS configuration
 origins = [
     x.strip()
     for x in settings.frontend_origins.split(",")
@@ -46,86 +44,80 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-
-# API routes
 app.include_router(admin.router)
 app.include_router(access.router)
 
 
 @app.on_event("startup")
 def bootstrap_first_admin():
-    """
-    Create the first administrator or reset the password
-    of an existing administrator using Render environment variables.
-    """
 
     if not all([
         settings.bootstrap_admin_name,
         settings.bootstrap_admin_email,
         settings.bootstrap_admin_password,
     ]):
-        print("Admin bootstrap skipped: environment variables missing.")
+        print("Admin bootstrap skipped: missing environment variables.")
         return
 
     if len(settings.bootstrap_admin_password) < 12:
         raise RuntimeError(
-            "BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters."
+            "Admin password must contain at least 12 characters."
         )
+
+    # Safe default if the setting is missing in deployed config.
+    reset_password = getattr(
+        settings,
+        "bootstrap_admin_reset_password",
+        False
+    )
 
     db = SessionLocal()
 
     try:
         email = settings.bootstrap_admin_email.lower().strip()
 
-        admin_user = (
+        existing_admin = (
             db.query(Admin)
             .filter(func.lower(Admin.email) == email)
             .first()
         )
 
-        if admin_user is not None:
+        if existing_admin is None:
 
-            if settings.bootstrap_admin_reset_password:
-                admin_user.name = settings.bootstrap_admin_name
-                admin_user.password_hash = hash_password(
-                    settings.bootstrap_admin_password
+            if db.query(Admin).first() is None:
+                new_admin = Admin(
+                    name=settings.bootstrap_admin_name,
+                    email=email,
+                    password_hash=hash_password(
+                        settings.bootstrap_admin_password
+                    ),
+                    is_active=True,
                 )
-                admin_user.is_active = True
 
+                db.add(new_admin)
                 db.commit()
 
-                print(
-                    f"Administrator password reset successfully: {email}"
-                )
+                print("First administrator created successfully.")
+
             else:
                 print(
-                    "Administrator already exists. "
-                    "Password was not changed."
+                    "Admin creation skipped: another administrator exists."
                 )
 
-        elif db.query(Admin).first() is None:
+        elif reset_password:
 
-            new_admin = Admin(
-                name=settings.bootstrap_admin_name,
-                email=email,
-                password_hash=hash_password(
-                    settings.bootstrap_admin_password
-                ),
-                is_active=True,
+            existing_admin.name = settings.bootstrap_admin_name
+            existing_admin.password_hash = hash_password(
+                settings.bootstrap_admin_password
             )
+            existing_admin.is_active = True
 
-            db.add(new_admin)
             db.commit()
 
-            print(
-                f"First administrator created successfully: {email}"
-            )
+            print("Administrator password reset successfully.")
 
         else:
-            print(
-                "Admin bootstrap skipped: another administrator "
-                "already exists with a different email."
-            )
+            print("Administrator already exists. Password unchanged.")
 
     except Exception:
         db.rollback()
