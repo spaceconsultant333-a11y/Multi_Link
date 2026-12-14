@@ -30,6 +30,8 @@ app.add_exception_handler(
     _rate_limit_exceeded_handler
 )
 
+
+# CORS configuration
 origins = [
     x.strip()
     for x in settings.frontend_origins.split(",")
@@ -44,27 +46,30 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+
+# API routes
 app.include_router(admin.router)
 app.include_router(access.router)
 
 
+# Admin bootstrap
 @app.on_event("startup")
 def bootstrap_first_admin():
 
-    if not all([
-        settings.bootstrap_admin_name,
-        settings.bootstrap_admin_email,
-        settings.bootstrap_admin_password,
-    ]):
+    admin_name = settings.bootstrap_admin_name
+    admin_email = settings.bootstrap_admin_email
+    admin_password = settings.bootstrap_admin_password
+
+    if not all([admin_name, admin_email, admin_password]):
         print("Admin bootstrap skipped: missing environment variables.")
         return
 
-    if len(settings.bootstrap_admin_password) < 12:
+    if len(admin_password) < 12:
         raise RuntimeError(
             "Admin password must contain at least 12 characters."
         )
 
-    # Safe default if the setting is missing in deployed config.
+    # Prevent AttributeError if the setting is missing.
     reset_password = getattr(
         settings,
         "bootstrap_admin_reset_password",
@@ -74,7 +79,7 @@ def bootstrap_first_admin():
     db = SessionLocal()
 
     try:
-        email = settings.bootstrap_admin_email.lower().strip()
+        email = admin_email.lower().strip()
 
         existing_admin = (
             db.query(Admin)
@@ -85,12 +90,11 @@ def bootstrap_first_admin():
         if existing_admin is None:
 
             if db.query(Admin).first() is None:
+
                 new_admin = Admin(
-                    name=settings.bootstrap_admin_name,
+                    name=admin_name,
                     email=email,
-                    password_hash=hash_password(
-                        settings.bootstrap_admin_password
-                    ),
+                    password_hash=hash_password(admin_password),
                     is_active=True,
                 )
 
@@ -106,10 +110,8 @@ def bootstrap_first_admin():
 
         elif reset_password:
 
-            existing_admin.name = settings.bootstrap_admin_name
-            existing_admin.password_hash = hash_password(
-                settings.bootstrap_admin_password
-            )
+            existing_admin.name = admin_name
+            existing_admin.password_hash = hash_password(admin_password)
             existing_admin.is_active = True
 
             db.commit()
